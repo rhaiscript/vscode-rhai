@@ -31,13 +31,7 @@ suite('Compile Rhai to Grain', () => {
     })
 
     test('saving a valid .rhai file writes the .rgrn next to it', async () => {
-        const document = await h.saveRhai(file, VALID)
-        const output = h.grainUri(document.uri)
-
-        await h.waitFor(() => h.exists(output), 'the .rgrn to be written')
-        const bytes = await vscode.workspace.fs.readFile(output)
-        assert.ok(bytes.length > 0, 'the bytecode file is empty')
-        assert.deepStrictEqual(vscode.languages.getDiagnostics(document.uri), [])
+        await h.saveAndWaitForBytecodeChange(file, VALID)
     })
 
     test('compile-on-save overwrites the existing .rgrn on each edit', async () => {

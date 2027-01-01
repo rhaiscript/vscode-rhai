@@ -39,11 +39,24 @@ export function grainUri(rhai: vscode.Uri): vscode.Uri {
     return rhai.with({path: rhai.path.replace(/\.rhai$/, '.rgrn')})
 }
 
+async function tryGrainHash(output: vscode.Uri): Promise<string | undefined> {
+    let bytes: Uint8Array
+    try {
+        bytes = await vscode.workspace.fs.readFile(output)
+    } catch (error) {
+        if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') return undefined
+        throw error
+    }
+    // An overwrite can expose a truncated file before the new header is written.
+    if (Buffer.from(bytes.subarray(0, 4)).toString('latin1') !== 'RGRN') return undefined
+    return createHash('sha256').update(bytes).digest('hex')
+}
+
 export async function grainHash(source: vscode.Uri): Promise<string> {
     const output = grainUri(source)
-    const bytes = await vscode.workspace.fs.readFile(output)
-    assert.strictEqual(Buffer.from(bytes).toString('ascii', 0, 4), 'RGRN', output.path)
-    return createHash('sha256').update(bytes).digest('hex')
+    const hash = await tryGrainHash(output)
+    assert.ok(hash, `Expected ${output.path} to exist and start with RGRN`)
+    return hash
 }
 
 export async function exists(uri: vscode.Uri): Promise<boolean> {
@@ -132,12 +145,17 @@ export async function saveAndWaitForBytecodeChange(file: string, source: string)
     const output = grainUri(uri)
     const previous = await exists(output) ? await grainHash(uri) : undefined
     await saveRhai(file, source)
+    // A partial write can already have a header. Require the same new hash on two consecutive polls.
+    let candidate: string | undefined
     await waitFor(async () => {
-        if (!await exists(output)) return false
-        return await grainHash(uri) !== previous
-    }, `${output.path} to change after saving ${source}`)
+        const current = await tryGrainHash(output)
+        const stable = current !== undefined && current !== previous && current === candidate
+        candidate = current
+        return stable
+    }, `${output.path} to contain stable, changed RGRN bytecode after saving ${source}`)
+    assert.ok(candidate)
     assert.deepStrictEqual(vscode.languages.getDiagnostics(uri), [])
-    return grainHash(uri)
+    return candidate
 }
 
 export async function closeAllEditors(): Promise<void> {
