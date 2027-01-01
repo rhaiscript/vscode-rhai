@@ -93,6 +93,10 @@
                 "title": "Rhai: Compile to Grain bytecode"
             },
             {
+                "command": "rhai.compileAllGrain",
+                "title": "Rhai: Compile all the Rhai files to Grain bytecode"
+            },
+            {
                 "command": "rhai.syntaxCheckRhai",
                 "title": "Rhai: Syntax Check"
             }
