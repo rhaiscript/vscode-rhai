@@ -1,8 +1,8 @@
 import * as child_process from 'child_process'
-import { compileGrainHandler, compileRhaiHandler, isRhaiDocument } from "./handlers"
+import {compileAllGrainHandler, compileGrainHandler, compileRhaiHandler, isRhaiDocument} from "./handlers"
 import * as vscode from "vscode"
 
-import { Executable, LanguageClient, LanguageClientOptions, } from 'vscode-languageclient/node'
+import {Executable, LanguageClient, LanguageClientOptions,} from 'vscode-languageclient/node'
 
 
 let client: LanguageClient
@@ -120,6 +120,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const carets = { type: insertCaret, byUri: new Map<string, vscode.Range[]>() }
     context.subscriptions.push(insertCaret)
     context.subscriptions.push(vscode.commands.registerCommand('rhai.compileGrain', (uri?: vscode.Uri) => compileGrainHandler(diagnostics, carets, uri)))
+    context.subscriptions.push(vscode.commands.registerCommand('rhai.compileAllGrain', (uri?: vscode.Uri) => compileAllGrainHandler(diagnostics, carets, uri)))
     context.subscriptions.push(vscode.commands.registerCommand('rhai.syntaxCheckRhai', (uri?: vscode.Uri) => compileRhaiHandler(diagnostics, carets, uri)))
     context.subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(() => {
         const editors = vscode.window.visibleTextEditors

@@ -40,6 +40,24 @@ suite('Compile Rhai to Grain', () => {
         assert.deepStrictEqual(vscode.languages.getDiagnostics(document.uri), [])
     })
 
+    test('compile-on-save overwrites the existing .rgrn on each edit', async () => {
+        // Same-size replacement, then growth and truncation of the same output.
+        const original = await h.saveAndWaitForBytecodeChange(file, 'print(10);')
+        await h.saveAndWaitForBytecodeChange(file, 'print(20);')
+        await h.saveAndWaitForBytecodeChange(file, 'print("a much longer replacement");')
+        const restored = await h.saveAndWaitForBytecodeChange(file, 'print(10);')
+        assert.strictEqual(restored, original, 'reverting the edit should restore the original bytecode')
+    })
+
+    test('compile-on-save preserves the last good .rgrn on error and overwrites it after a fix', async () => {
+        const original = await h.saveAndWaitForBytecodeChange(file, 'print(10);')
+        const document = await h.saveRhai(file, INVALID)
+        await h.waitFor(() => vscode.languages.getDiagnostics(document.uri).length > 0, 'a Grain diagnostic')
+        assert.strictEqual(await h.grainHash(document.uri), original, 'failed compile changed the output')
+
+        await h.saveAndWaitForBytecodeChange(file, 'print(20);')
+    })
+
     test('saving invalid Rhai reports a diagnostic and writes no .rgrn', async () => {
         const document = await h.saveRhai(file, INVALID)
 
@@ -105,6 +123,18 @@ suite('Compile Rhai to Grain', () => {
         await vscode.commands.executeCommand('rhai.compileGrain')
         assert.ok(await h.exists(h.grainUri(document.uri)), 'the .rgrn was not written')
         assert.ok(document.isDirty, 'the command should not save the document')
+    })
+
+    test('rhai.compileGrain overwrites an existing .rgrn with the latest unsaved edit', async () => {
+        const {document} = await h.openRhai(file, VALID)
+        await vscode.commands.executeCommand('rhai.compileGrain')
+        const original = await h.grainHash(document.uri)
+
+        await h.openRhai(file, 'print(42);')
+        await vscode.commands.executeCommand('rhai.compileGrain')
+
+        assert.notStrictEqual(await h.grainHash(document.uri), original, 'stale single-file output')
+        assert.ok(document.isDirty)
     })
 
     test('the rhai.compileGrain command warns when the active file is not Rhai', async () => {

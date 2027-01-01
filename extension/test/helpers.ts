@@ -1,4 +1,5 @@
 import * as assert from 'assert'
+import {createHash} from 'node:crypto'
 import * as sinon from 'sinon'
 import * as vscode from 'vscode'
 
@@ -36,6 +37,13 @@ export function workspaceUri(name: string): vscode.Uri {
 
 export function grainUri(rhai: vscode.Uri): vscode.Uri {
     return rhai.with({path: rhai.path.replace(/\.rhai$/, '.rgrn')})
+}
+
+export async function grainHash(source: vscode.Uri): Promise<string> {
+    const output = grainUri(source)
+    const bytes = await vscode.workspace.fs.readFile(output)
+    assert.strictEqual(Buffer.from(bytes).toString('ascii', 0, 4), 'RGRN', output.path)
+    return createHash('sha256').update(bytes).digest('hex')
 }
 
 export async function exists(uri: vscode.Uri): Promise<boolean> {
@@ -116,6 +124,20 @@ export async function saveAndCompile(name: string, content: string): Promise<vsc
     await waitFor(() => exists(output), `${output.path} to be written`)
     await sleep(200)
     return document
+}
+
+/** Save without deleting existing bytecode. Use only when the output should be new or different. */
+export async function saveAndWaitForBytecodeChange(file: string, source: string): Promise<string> {
+    const uri = workspaceUri(file)
+    const output = grainUri(uri)
+    const previous = await exists(output) ? await grainHash(uri) : undefined
+    await saveRhai(file, source)
+    await waitFor(async () => {
+        if (!await exists(output)) return false
+        return await grainHash(uri) !== previous
+    }, `${output.path} to change after saving ${source}`)
+    assert.deepStrictEqual(vscode.languages.getDiagnostics(uri), [])
+    return grainHash(uri)
 }
 
 export async function closeAllEditors(): Promise<void> {
